@@ -14,26 +14,16 @@ import {
 } from "#/server/db/schema"
 import { protectedProcedure } from "./trpc"
 
-const courseIdInput = z.object({ courseId: z.string().min(1) })
-const sessionIdInput = z.object({ sessionId: z.string().min(1) })
-
-export const courseOwnerProcedure = protectedProcedure.use(
-  async ({ ctx, next, getRawInput }) => {
-    const raw = await getRawInput()
-    const parsed = courseIdInput.safeParse(raw)
-    if (!parsed.success) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "courseId required",
-      })
-    }
+export const courseOwnerProcedure = protectedProcedure
+  .input(z.object({ courseId: z.string().min(1) }))
+  .use(async ({ ctx, input, next }) => {
     const rows = db
       .select()
       .from(courseOwnerships)
       .innerJoin(courses, eq(courses.id, courseOwnerships.courseId))
       .where(
         and(
-          eq(courseOwnerships.courseId, parsed.data.courseId),
+          eq(courseOwnerships.courseId, input.courseId),
           eq(courseOwnerships.userId, ctx.user.id),
         ),
       )
@@ -52,8 +42,7 @@ export const courseOwnerProcedure = protectedProcedure.use(
         course: row.courses,
       },
     })
-  },
-)
+  })
 
 export const courseAdminProcedure = courseOwnerProcedure.use(
   async ({ ctx, next }) => {
@@ -67,21 +56,13 @@ export const courseAdminProcedure = courseOwnerProcedure.use(
   },
 )
 
-export const sessionParticipantProcedure = protectedProcedure.use(
-  async ({ ctx, next, getRawInput }) => {
-    const raw = await getRawInput()
-    const parsed = sessionIdInput.safeParse(raw)
-    if (!parsed.success) {
-      throw new TRPCError({
-        code: "BAD_REQUEST",
-        message: "sessionId required",
-      })
-    }
-
+export const sessionParticipantProcedure = protectedProcedure
+  .input(z.object({ sessionId: z.string().min(1) }))
+  .use(async ({ ctx, input, next }) => {
     const sessionRow = db
       .select()
       .from(sessions)
-      .where(eq(sessions.id, parsed.data.sessionId))
+      .where(eq(sessions.id, input.sessionId))
       .all()[0]
     if (!sessionRow) {
       throw new TRPCError({ code: "NOT_FOUND", message: "Session not found" })
@@ -146,5 +127,4 @@ export const sessionParticipantProcedure = protectedProcedure.use(
         participantRole: role,
       },
     })
-  },
-)
+  })

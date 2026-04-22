@@ -14,6 +14,11 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthedRouteImport } from './routes/_authed'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthedSessionsSessionIdRouteImport } from './routes/_authed/sessions/$sessionId'
+import { Route as AuthedCoursesNewRouteImport } from './routes/_authed/courses/new'
+import { Route as AuthedCoursesCourseIdRouteImport } from './routes/_authed/courses/$courseId'
+import { Route as AuthedCoursesCourseIdStudentsRouteImport } from './routes/_authed/courses/$courseId.students'
+import { Route as AuthedCoursesCourseIdSettingsRouteImport } from './routes/_authed/courses/$courseId.settings'
 
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
@@ -39,18 +44,55 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSessionsSessionIdRoute = AuthedSessionsSessionIdRouteImport.update({
+  id: '/sessions/$sessionId',
+  path: '/sessions/$sessionId',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedCoursesNewRoute = AuthedCoursesNewRouteImport.update({
+  id: '/courses/new',
+  path: '/courses/new',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedCoursesCourseIdRoute = AuthedCoursesCourseIdRouteImport.update({
+  id: '/courses/$courseId',
+  path: '/courses/$courseId',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedCoursesCourseIdStudentsRoute =
+  AuthedCoursesCourseIdStudentsRouteImport.update({
+    id: '/students',
+    path: '/students',
+    getParentRoute: () => AuthedCoursesCourseIdRoute,
+  } as any)
+const AuthedCoursesCourseIdSettingsRoute =
+  AuthedCoursesCourseIdSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AuthedCoursesCourseIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/courses/$courseId': typeof AuthedCoursesCourseIdRouteWithChildren
+  '/courses/new': typeof AuthedCoursesNewRoute
+  '/sessions/$sessionId': typeof AuthedSessionsSessionIdRoute
+  '/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
+  '/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/courses/$courseId': typeof AuthedCoursesCourseIdRouteWithChildren
+  '/courses/new': typeof AuthedCoursesNewRoute
+  '/sessions/$sessionId': typeof AuthedSessionsSessionIdRoute
+  '/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
+  '/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -59,12 +101,35 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/_authed/courses/$courseId': typeof AuthedCoursesCourseIdRouteWithChildren
+  '/_authed/courses/new': typeof AuthedCoursesNewRoute
+  '/_authed/sessions/$sessionId': typeof AuthedSessionsSessionIdRoute
+  '/_authed/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
+  '/_authed/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/register' | '/dashboard'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/register'
+    | '/dashboard'
+    | '/courses/$courseId'
+    | '/courses/new'
+    | '/sessions/$sessionId'
+    | '/courses/$courseId/settings'
+    | '/courses/$courseId/students'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/register' | '/dashboard'
+  to:
+    | '/'
+    | '/login'
+    | '/register'
+    | '/dashboard'
+    | '/courses/$courseId'
+    | '/courses/new'
+    | '/sessions/$sessionId'
+    | '/courses/$courseId/settings'
+    | '/courses/$courseId/students'
   id:
     | '__root__'
     | '/'
@@ -72,6 +137,11 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/_authed/dashboard'
+    | '/_authed/courses/$courseId'
+    | '/_authed/courses/new'
+    | '/_authed/sessions/$sessionId'
+    | '/_authed/courses/$courseId/settings'
+    | '/_authed/courses/$courseId/students'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -118,15 +188,71 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/sessions/$sessionId': {
+      id: '/_authed/sessions/$sessionId'
+      path: '/sessions/$sessionId'
+      fullPath: '/sessions/$sessionId'
+      preLoaderRoute: typeof AuthedSessionsSessionIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/courses/new': {
+      id: '/_authed/courses/new'
+      path: '/courses/new'
+      fullPath: '/courses/new'
+      preLoaderRoute: typeof AuthedCoursesNewRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/courses/$courseId': {
+      id: '/_authed/courses/$courseId'
+      path: '/courses/$courseId'
+      fullPath: '/courses/$courseId'
+      preLoaderRoute: typeof AuthedCoursesCourseIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/courses/$courseId/students': {
+      id: '/_authed/courses/$courseId/students'
+      path: '/students'
+      fullPath: '/courses/$courseId/students'
+      preLoaderRoute: typeof AuthedCoursesCourseIdStudentsRouteImport
+      parentRoute: typeof AuthedCoursesCourseIdRoute
+    }
+    '/_authed/courses/$courseId/settings': {
+      id: '/_authed/courses/$courseId/settings'
+      path: '/settings'
+      fullPath: '/courses/$courseId/settings'
+      preLoaderRoute: typeof AuthedCoursesCourseIdSettingsRouteImport
+      parentRoute: typeof AuthedCoursesCourseIdRoute
+    }
   }
 }
 
+interface AuthedCoursesCourseIdRouteChildren {
+  AuthedCoursesCourseIdSettingsRoute: typeof AuthedCoursesCourseIdSettingsRoute
+  AuthedCoursesCourseIdStudentsRoute: typeof AuthedCoursesCourseIdStudentsRoute
+}
+
+const AuthedCoursesCourseIdRouteChildren: AuthedCoursesCourseIdRouteChildren = {
+  AuthedCoursesCourseIdSettingsRoute: AuthedCoursesCourseIdSettingsRoute,
+  AuthedCoursesCourseIdStudentsRoute: AuthedCoursesCourseIdStudentsRoute,
+}
+
+const AuthedCoursesCourseIdRouteWithChildren =
+  AuthedCoursesCourseIdRoute._addFileChildren(
+    AuthedCoursesCourseIdRouteChildren,
+  )
+
 interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
+  AuthedCoursesCourseIdRoute: typeof AuthedCoursesCourseIdRouteWithChildren
+  AuthedCoursesNewRoute: typeof AuthedCoursesNewRoute
+  AuthedSessionsSessionIdRoute: typeof AuthedSessionsSessionIdRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
+  AuthedCoursesCourseIdRoute: AuthedCoursesCourseIdRouteWithChildren,
+  AuthedCoursesNewRoute: AuthedCoursesNewRoute,
+  AuthedSessionsSessionIdRoute: AuthedSessionsSessionIdRoute,
 }
 
 const AuthedRouteWithChildren =
