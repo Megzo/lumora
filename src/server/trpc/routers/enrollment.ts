@@ -8,6 +8,13 @@ import {
   courses,
   users,
 } from "#/server/db/schema"
+import {
+  getAppUrl,
+  getResend,
+  isResendConfigured,
+  RESEND_FROM,
+} from "#/server/email/client"
+import { InviteStudent } from "#/server/email/templates/InviteStudent"
 import { courseOwnerProcedure } from "../procedures"
 import { createTRPCRouter, protectedProcedure } from "../trpc"
 
@@ -59,8 +66,15 @@ export const enrollmentRouter = createTRPCRouter({
 
   inviteStudents: courseOwnerProcedure
     .input(z.object({ emails: emailListSchema }))
-    .mutation(({ input }): { results: InviteResultRow[] } => {
+    .mutation(async ({
+      ctx,
+      input,
+    }): Promise<{ results: InviteResultRow[]; emailed: number }> => {
       const results: InviteResultRow[] = []
+      const pendingToEmail: Array<{
+        email: string
+        enrollmentId: string
+      }> = []
 
       for (const email of input.emails) {
         const existingEnrollment = db
@@ -117,17 +131,60 @@ export const enrollmentRouter = createTRPCRouter({
               status: "pending",
             })
             .run()
-          // NOTE: Resend email send lands in step 10.
           results.push({
             email,
             status: "pending",
             userId: null,
             enrollmentId: id,
           })
+          pendingToEmail.push({ email, enrollmentId: id })
         }
       }
 
-      return { results }
+      let emailed = 0
+      if (pendingToEmail.length > 0 && isResendConfigured()) {
+        const appUrl = getAppUrl()
+        const redirectPath = `/courses/${input.courseId}`
+        const redirectUrl = `${appUrl}/register?redirect_url=${encodeURIComponent(
+          redirectPath,
+        )}`
+        const resend = getResend()
+
+        const sends = await Promise.allSettled(
+          pendingToEmail.map((row) =>
+            resend.emails.send({
+              from: RESEND_FROM,
+              to: row.email,
+              subject: `You're invited to ${ctx.course.title} on Lumora`,
+              react: InviteStudent({
+                appName: "Lumora",
+                courseTitle: ctx.course.title,
+                inviterName: ctx.user.name,
+                inviterEmail: ctx.user.email,
+                registerUrl: redirectUrl,
+              }),
+            }),
+          ),
+        )
+        for (const s of sends) {
+          if (s.status === "fulfilled" && !s.value.error) emailed += 1
+          else if (
+            s.status === "rejected" ||
+            (s.status === "fulfilled" && s.value.error)
+          ) {
+            console.error(
+              "[resend] invite email failed:",
+              s.status === "rejected" ? s.reason : s.value.error,
+            )
+          }
+        }
+      } else if (pendingToEmail.length > 0) {
+        console.warn(
+          `[resend] not configured — ${pendingToEmail.length} pending invite(s) created without email. Set RESEND_API_KEY to enable.`,
+        )
+      }
+
+      return { results, emailed }
     }),
 
   removeInvite: courseOwnerProcedure

@@ -71,14 +71,14 @@ function StudentsPage() {
 
   const invite = useMutation(
     trpc.enrollment.inviteStudents.mutationOptions({
-      onSuccess: async ({ results }) => {
+      onSuccess: async ({ results, emailed }) => {
         const active = results.filter((r) => r.status === "active").length
         const pending = results.filter((r) => r.status === "pending").length
         const dup = results.filter((r) => r.status === "already_enrolled").length
         toast.success(
           `Invited: ${active} active · ${pending} pending${
-            dup ? ` · ${dup} already on the list` : ""
-          }`,
+            emailed ? ` (${emailed} emailed)` : ""
+          }${dup ? ` · ${dup} already on the list` : ""}`,
         )
         form.reset()
         await qc.invalidateQueries({
