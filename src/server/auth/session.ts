@@ -46,10 +46,10 @@ export function destroyCurrentSession(): void {
   deleteCookie(COOKIE_NAME, { path: "/" })
 }
 
-export async function readCurrentAuth(): Promise<AuthedContext | null> {
-  const id = getCookie(COOKIE_NAME)
-  if (!id) return null
-
+function resolveAuthById(
+  sessionId: string,
+  cleanupExpired: boolean,
+): AuthedContext | null {
   const rows = db
     .select({
       sessionId: authSessions.id,
@@ -61,18 +61,16 @@ export async function readCurrentAuth(): Promise<AuthedContext | null> {
     })
     .from(authSessions)
     .innerJoin(users, eq(users.id, authSessions.userId))
-    .where(eq(authSessions.id, id))
+    .where(eq(authSessions.id, sessionId))
     .all()
 
   const row = rows[0]
-  if (!row) {
-    deleteCookie(COOKIE_NAME, { path: "/" })
-    return null
-  }
+  if (!row) return null
 
   if (row.expiresAt.getTime() < Date.now()) {
-    db.delete(authSessions).where(eq(authSessions.id, id)).run()
-    deleteCookie(COOKIE_NAME, { path: "/" })
+    if (cleanupExpired) {
+      db.delete(authSessions).where(eq(authSessions.id, sessionId)).run()
+    }
     return null
   }
 
@@ -85,4 +83,42 @@ export async function readCurrentAuth(): Promise<AuthedContext | null> {
       role: row.role,
     },
   }
+}
+
+export async function readCurrentAuth(): Promise<AuthedContext | null> {
+  const id = getCookie(COOKIE_NAME)
+  if (!id) return null
+  const auth = resolveAuthById(id, true)
+  if (!auth) {
+    deleteCookie(COOKIE_NAME, { path: "/" })
+    return null
+  }
+  return auth
+}
+
+function parseCookieHeader(header: string | null): Record<string, string> {
+  if (!header) return {}
+  const out: Record<string, string> = {}
+  for (const part of header.split(";")) {
+    const idx = part.indexOf("=")
+    if (idx <= 0) continue
+    const k = part.slice(0, idx).trim()
+    if (!k) continue
+    const raw = part.slice(idx + 1).trim()
+    try {
+      out[k] = decodeURIComponent(raw)
+    } catch {
+      out[k] = raw
+    }
+  }
+  return out
+}
+
+export async function readAuthFromRequest(
+  request: Request,
+): Promise<AuthedContext | null> {
+  const cookies = parseCookieHeader(request.headers.get("cookie"))
+  const id = cookies[COOKIE_NAME]
+  if (!id) return null
+  return resolveAuthById(id, true)
 }
