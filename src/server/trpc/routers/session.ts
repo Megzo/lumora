@@ -18,6 +18,11 @@ import {
 } from "../procedures"
 import { createTRPCRouter, protectedProcedure } from "../trpc"
 import { getLivekitUrl, getRoomService } from "#/server/livekit/client"
+import {
+  isAzureEgressConfigured,
+  startRoomRecording,
+  stopRecordingAndWait,
+} from "#/server/livekit/egress"
 import { buildAccessToken } from "#/server/livekit/tokens"
 
 const scheduleShape = z.object({
@@ -231,25 +236,73 @@ export const sessionRouter = createTRPCRouter({
         departureTimeout: 60,
       })
     } catch (err) {
-      // Room may already exist — non-fatal; re-throw anything else.
       const msg = err instanceof Error ? err.message : ""
-      if (!/already exists/i.test(msg) && !/TwirpError/i.test(msg)) throw err
+      if (!/already exists/i.test(msg)) throw err
+    }
+
+    let egressId: string | null = null
+    if (isAzureEgressConfigured()) {
+      try {
+        egressId = await startRoomRecording(session.livekitRoomName)
+      } catch (err) {
+        // Recording is non-fatal; session still goes live.
+        if (process.env.NODE_ENV !== "production") {
+          console.error("[egress] start failed:", err)
+        }
+      }
     }
 
     db.update(sessions)
-      .set({ status: "live" })
+      .set({
+        status: "live",
+        ...(egressId ? { livekitEgressId: egressId } : {}),
+      })
       .where(eq(sessions.id, session.id))
       .run()
-    return { ok: true as const, sessionId: session.id }
+    return {
+      ok: true as const,
+      sessionId: session.id,
+      recording: Boolean(egressId),
+    }
   }),
 
   end: sessionOwnerProcedure.mutation(({ ctx }) => {
-    // Egress stop + recording-URL polling lands in step 9.
+    const { session } = ctx
+
     db.update(sessions)
       .set({ status: "ended" })
-      .where(eq(sessions.id, ctx.session.id))
+      .where(eq(sessions.id, session.id))
       .run()
+
+    const egressId = session.livekitEgressId
+    if (egressId) {
+      // Fire-and-forget: poll egress status in the background. Clients
+      // call getRecordingStatus to watch for the URL.
+      void (async () => {
+        const url = await stopRecordingAndWait(egressId).catch(
+          (err) => {
+            console.error("[egress] stop/poll failed:", err)
+            return null
+          },
+        )
+        if (url) {
+          db.update(sessions)
+            .set({ recordingUrl: url })
+            .where(eq(sessions.id, session.id))
+            .run()
+        }
+      })()
+    }
+
     return { ok: true as const }
+  }),
+
+  getRecordingStatus: sessionParticipantProcedure.query(({ ctx }) => {
+    return {
+      status: ctx.session.status,
+      recordingUrl: ctx.session.recordingUrl,
+      hasEgress: Boolean(ctx.session.livekitEgressId),
+    }
   }),
 
   getAccessToken: sessionParticipantProcedure.query(async ({ ctx }) => {

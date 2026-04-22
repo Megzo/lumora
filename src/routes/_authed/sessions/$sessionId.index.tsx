@@ -94,23 +94,14 @@ function SessionDetailPage() {
               {canControl ? "Open live room" : "Join live"}
             </Link>
           </Button>
-          {session.recordingUrl ? (
-            <Button asChild variant="outline">
-              <a
-                href={session.recordingUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Watch recording
-              </a>
-            </Button>
-          ) : (
-            <Button asChild variant="outline" disabled>
-              <span aria-disabled className="opacity-60">
-                No recording yet
-              </span>
-            </Button>
-          )}
+          <Button asChild variant="outline">
+            <Link
+              to="/sessions/$sessionId/recording"
+              params={{ sessionId: session.id }}
+            >
+              {session.recordingUrl ? "Watch recording" : "Recording status"}
+            </Link>
+          </Button>
         </CardContent>
       </Card>
     </div>

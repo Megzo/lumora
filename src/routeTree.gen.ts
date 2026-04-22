@@ -22,6 +22,7 @@ import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
 import { Route as AuthedCoursesNewRouteImport } from './routes/_authed/courses/new'
 import { Route as AuthedCoursesCourseIdRouteImport } from './routes/_authed/courses/$courseId'
 import { Route as AuthedSessionsSessionIdIndexRouteImport } from './routes/_authed/sessions/$sessionId.index'
+import { Route as AuthedSessionsSessionIdRecordingRouteImport } from './routes/_authed/sessions/$sessionId.recording'
 import { Route as AuthedSessionsSessionIdLiveRouteImport } from './routes/_authed/sessions/$sessionId.live'
 import { Route as AuthedCoursesCourseIdStudentsRouteImport } from './routes/_authed/courses/$courseId.students'
 import { Route as AuthedCoursesCourseIdSettingsRouteImport } from './routes/_authed/courses/$courseId.settings'
@@ -91,6 +92,12 @@ const AuthedSessionsSessionIdIndexRoute =
     path: '/sessions/$sessionId/',
     getParentRoute: () => AuthedRoute,
   } as any)
+const AuthedSessionsSessionIdRecordingRoute =
+  AuthedSessionsSessionIdRecordingRouteImport.update({
+    id: '/sessions/$sessionId/recording',
+    path: '/sessions/$sessionId/recording',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedSessionsSessionIdLiveRoute =
   AuthedSessionsSessionIdLiveRouteImport.update({
     id: '/sessions/$sessionId/live',
@@ -125,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
   '/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
   '/sessions/$sessionId/live': typeof AuthedSessionsSessionIdLiveRoute
+  '/sessions/$sessionId/recording': typeof AuthedSessionsSessionIdRecordingRoute
   '/sessions/$sessionId/': typeof AuthedSessionsSessionIdIndexRoute
 }
 export interface FileRoutesByTo {
@@ -142,6 +150,7 @@ export interface FileRoutesByTo {
   '/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
   '/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
   '/sessions/$sessionId/live': typeof AuthedSessionsSessionIdLiveRoute
+  '/sessions/$sessionId/recording': typeof AuthedSessionsSessionIdRecordingRoute
   '/sessions/$sessionId': typeof AuthedSessionsSessionIdIndexRoute
 }
 export interface FileRoutesById {
@@ -161,6 +170,7 @@ export interface FileRoutesById {
   '/_authed/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
   '/_authed/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
   '/_authed/sessions/$sessionId/live': typeof AuthedSessionsSessionIdLiveRoute
+  '/_authed/sessions/$sessionId/recording': typeof AuthedSessionsSessionIdRecordingRoute
   '/_authed/sessions/$sessionId/': typeof AuthedSessionsSessionIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId/settings'
     | '/courses/$courseId/students'
     | '/sessions/$sessionId/live'
+    | '/sessions/$sessionId/recording'
     | '/sessions/$sessionId/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId/settings'
     | '/courses/$courseId/students'
     | '/sessions/$sessionId/live'
+    | '/sessions/$sessionId/recording'
     | '/sessions/$sessionId'
   id:
     | '__root__'
@@ -215,6 +227,7 @@ export interface FileRouteTypes {
     | '/_authed/courses/$courseId/settings'
     | '/_authed/courses/$courseId/students'
     | '/_authed/sessions/$sessionId/live'
+    | '/_authed/sessions/$sessionId/recording'
     | '/_authed/sessions/$sessionId/'
   fileRoutesById: FileRoutesById
 }
@@ -323,6 +336,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedSessionsSessionIdIndexRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/sessions/$sessionId/recording': {
+      id: '/_authed/sessions/$sessionId/recording'
+      path: '/sessions/$sessionId/recording'
+      fullPath: '/sessions/$sessionId/recording'
+      preLoaderRoute: typeof AuthedSessionsSessionIdRecordingRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/sessions/$sessionId/live': {
       id: '/_authed/sessions/$sessionId/live'
       path: '/sessions/$sessionId/live'
@@ -367,6 +387,7 @@ interface AuthedRouteChildren {
   AuthedCoursesCourseIdRoute: typeof AuthedCoursesCourseIdRouteWithChildren
   AuthedCoursesNewRoute: typeof AuthedCoursesNewRoute
   AuthedSessionsSessionIdLiveRoute: typeof AuthedSessionsSessionIdLiveRoute
+  AuthedSessionsSessionIdRecordingRoute: typeof AuthedSessionsSessionIdRecordingRoute
   AuthedSessionsSessionIdIndexRoute: typeof AuthedSessionsSessionIdIndexRoute
 }
 
@@ -375,6 +396,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedCoursesCourseIdRoute: AuthedCoursesCourseIdRouteWithChildren,
   AuthedCoursesNewRoute: AuthedCoursesNewRoute,
   AuthedSessionsSessionIdLiveRoute: AuthedSessionsSessionIdLiveRoute,
+  AuthedSessionsSessionIdRecordingRoute: AuthedSessionsSessionIdRecordingRoute,
   AuthedSessionsSessionIdIndexRoute: AuthedSessionsSessionIdIndexRoute,
 }
 
