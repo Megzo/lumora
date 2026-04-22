@@ -56,6 +56,42 @@ export const courseAdminProcedure = courseOwnerProcedure.use(
   },
 )
 
+export const sessionOwnerProcedure = protectedProcedure
+  .input(z.object({ sessionId: z.string().min(1) }))
+  .use(async ({ ctx, input, next }) => {
+    const sessionRow = db
+      .select()
+      .from(sessions)
+      .where(eq(sessions.id, input.sessionId))
+      .all()[0]
+    if (!sessionRow) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Session not found" })
+    }
+    const ownership = db
+      .select()
+      .from(courseOwnerships)
+      .where(
+        and(
+          eq(courseOwnerships.courseId, sessionRow.courseId),
+          eq(courseOwnerships.userId, ctx.user.id),
+        ),
+      )
+      .all()[0]
+    if (!ownership) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Only course owners can control this session",
+      })
+    }
+    return next({
+      ctx: {
+        ...ctx,
+        session: sessionRow satisfies Session,
+        ownership: ownership satisfies CourseOwnership,
+      },
+    })
+  })
+
 export const sessionParticipantProcedure = protectedProcedure
   .input(z.object({ sessionId: z.string().min(1) }))
   .use(async ({ ctx, input, next }) => {

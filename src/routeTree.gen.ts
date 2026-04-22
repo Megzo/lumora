@@ -19,9 +19,10 @@ import { Route as R2RouteImport } from './routes/2'
 import { Route as R1RouteImport } from './routes/1'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
-import { Route as AuthedSessionsSessionIdRouteImport } from './routes/_authed/sessions/$sessionId'
 import { Route as AuthedCoursesNewRouteImport } from './routes/_authed/courses/new'
 import { Route as AuthedCoursesCourseIdRouteImport } from './routes/_authed/courses/$courseId'
+import { Route as AuthedSessionsSessionIdIndexRouteImport } from './routes/_authed/sessions/$sessionId.index'
+import { Route as AuthedSessionsSessionIdLiveRouteImport } from './routes/_authed/sessions/$sessionId.live'
 import { Route as AuthedCoursesCourseIdStudentsRouteImport } from './routes/_authed/courses/$courseId.students'
 import { Route as AuthedCoursesCourseIdSettingsRouteImport } from './routes/_authed/courses/$courseId.settings'
 
@@ -74,11 +75,6 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthedRoute,
 } as any)
-const AuthedSessionsSessionIdRoute = AuthedSessionsSessionIdRouteImport.update({
-  id: '/sessions/$sessionId',
-  path: '/sessions/$sessionId',
-  getParentRoute: () => AuthedRoute,
-} as any)
 const AuthedCoursesNewRoute = AuthedCoursesNewRouteImport.update({
   id: '/courses/new',
   path: '/courses/new',
@@ -89,6 +85,18 @@ const AuthedCoursesCourseIdRoute = AuthedCoursesCourseIdRouteImport.update({
   path: '/courses/$courseId',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedSessionsSessionIdIndexRoute =
+  AuthedSessionsSessionIdIndexRouteImport.update({
+    id: '/sessions/$sessionId/',
+    path: '/sessions/$sessionId/',
+    getParentRoute: () => AuthedRoute,
+  } as any)
+const AuthedSessionsSessionIdLiveRoute =
+  AuthedSessionsSessionIdLiveRouteImport.update({
+    id: '/sessions/$sessionId/live',
+    path: '/sessions/$sessionId/live',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 const AuthedCoursesCourseIdStudentsRoute =
   AuthedCoursesCourseIdStudentsRouteImport.update({
     id: '/students',
@@ -114,9 +122,10 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthedDashboardRoute
   '/courses/$courseId': typeof AuthedCoursesCourseIdRouteWithChildren
   '/courses/new': typeof AuthedCoursesNewRoute
-  '/sessions/$sessionId': typeof AuthedSessionsSessionIdRoute
   '/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
   '/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
+  '/sessions/$sessionId/live': typeof AuthedSessionsSessionIdLiveRoute
+  '/sessions/$sessionId/': typeof AuthedSessionsSessionIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -130,9 +139,10 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthedDashboardRoute
   '/courses/$courseId': typeof AuthedCoursesCourseIdRouteWithChildren
   '/courses/new': typeof AuthedCoursesNewRoute
-  '/sessions/$sessionId': typeof AuthedSessionsSessionIdRoute
   '/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
   '/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
+  '/sessions/$sessionId/live': typeof AuthedSessionsSessionIdLiveRoute
+  '/sessions/$sessionId': typeof AuthedSessionsSessionIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -148,9 +158,10 @@ export interface FileRoutesById {
   '/_authed/dashboard': typeof AuthedDashboardRoute
   '/_authed/courses/$courseId': typeof AuthedCoursesCourseIdRouteWithChildren
   '/_authed/courses/new': typeof AuthedCoursesNewRoute
-  '/_authed/sessions/$sessionId': typeof AuthedSessionsSessionIdRoute
   '/_authed/courses/$courseId/settings': typeof AuthedCoursesCourseIdSettingsRoute
   '/_authed/courses/$courseId/students': typeof AuthedCoursesCourseIdStudentsRoute
+  '/_authed/sessions/$sessionId/live': typeof AuthedSessionsSessionIdLiveRoute
+  '/_authed/sessions/$sessionId/': typeof AuthedSessionsSessionIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -166,9 +177,10 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/courses/$courseId'
     | '/courses/new'
-    | '/sessions/$sessionId'
     | '/courses/$courseId/settings'
     | '/courses/$courseId/students'
+    | '/sessions/$sessionId/live'
+    | '/sessions/$sessionId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -182,9 +194,10 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/courses/$courseId'
     | '/courses/new'
-    | '/sessions/$sessionId'
     | '/courses/$courseId/settings'
     | '/courses/$courseId/students'
+    | '/sessions/$sessionId/live'
+    | '/sessions/$sessionId'
   id:
     | '__root__'
     | '/'
@@ -199,9 +212,10 @@ export interface FileRouteTypes {
     | '/_authed/dashboard'
     | '/_authed/courses/$courseId'
     | '/_authed/courses/new'
-    | '/_authed/sessions/$sessionId'
     | '/_authed/courses/$courseId/settings'
     | '/_authed/courses/$courseId/students'
+    | '/_authed/sessions/$sessionId/live'
+    | '/_authed/sessions/$sessionId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -288,13 +302,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
-    '/_authed/sessions/$sessionId': {
-      id: '/_authed/sessions/$sessionId'
-      path: '/sessions/$sessionId'
-      fullPath: '/sessions/$sessionId'
-      preLoaderRoute: typeof AuthedSessionsSessionIdRouteImport
-      parentRoute: typeof AuthedRoute
-    }
     '/_authed/courses/new': {
       id: '/_authed/courses/new'
       path: '/courses/new'
@@ -307,6 +314,20 @@ declare module '@tanstack/react-router' {
       path: '/courses/$courseId'
       fullPath: '/courses/$courseId'
       preLoaderRoute: typeof AuthedCoursesCourseIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/sessions/$sessionId/': {
+      id: '/_authed/sessions/$sessionId/'
+      path: '/sessions/$sessionId'
+      fullPath: '/sessions/$sessionId/'
+      preLoaderRoute: typeof AuthedSessionsSessionIdIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/sessions/$sessionId/live': {
+      id: '/_authed/sessions/$sessionId/live'
+      path: '/sessions/$sessionId/live'
+      fullPath: '/sessions/$sessionId/live'
+      preLoaderRoute: typeof AuthedSessionsSessionIdLiveRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/courses/$courseId/students': {
@@ -345,14 +366,16 @@ interface AuthedRouteChildren {
   AuthedDashboardRoute: typeof AuthedDashboardRoute
   AuthedCoursesCourseIdRoute: typeof AuthedCoursesCourseIdRouteWithChildren
   AuthedCoursesNewRoute: typeof AuthedCoursesNewRoute
-  AuthedSessionsSessionIdRoute: typeof AuthedSessionsSessionIdRoute
+  AuthedSessionsSessionIdLiveRoute: typeof AuthedSessionsSessionIdLiveRoute
+  AuthedSessionsSessionIdIndexRoute: typeof AuthedSessionsSessionIdIndexRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedDashboardRoute: AuthedDashboardRoute,
   AuthedCoursesCourseIdRoute: AuthedCoursesCourseIdRouteWithChildren,
   AuthedCoursesNewRoute: AuthedCoursesNewRoute,
-  AuthedSessionsSessionIdRoute: AuthedSessionsSessionIdRoute,
+  AuthedSessionsSessionIdLiveRoute: AuthedSessionsSessionIdLiveRoute,
+  AuthedSessionsSessionIdIndexRoute: AuthedSessionsSessionIdIndexRoute,
 }
 
 const AuthedRouteWithChildren =

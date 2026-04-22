@@ -13,9 +13,12 @@ import {
 } from "#/server/db/schema"
 import {
   courseOwnerProcedure,
+  sessionOwnerProcedure,
   sessionParticipantProcedure,
 } from "../procedures"
 import { createTRPCRouter, protectedProcedure } from "../trpc"
+import { getLivekitUrl, getRoomService } from "#/server/livekit/client"
+import { buildAccessToken } from "#/server/livekit/tokens"
 
 const scheduleShape = z.object({
   title: z.string().trim().min(1).max(200),
@@ -217,4 +220,56 @@ export const sessionRouter = createTRPCRouter({
         .where(eq(sessionPresenters.sessionId, input.sessionId))
         .all()
     }),
+
+  start: sessionOwnerProcedure.mutation(async ({ ctx }) => {
+    const { session } = ctx
+    const roomSvc = getRoomService()
+    try {
+      await roomSvc.createRoom({
+        name: session.livekitRoomName,
+        emptyTimeout: 5 * 60,
+        departureTimeout: 60,
+      })
+    } catch (err) {
+      // Room may already exist — non-fatal; re-throw anything else.
+      const msg = err instanceof Error ? err.message : ""
+      if (!/already exists/i.test(msg) && !/TwirpError/i.test(msg)) throw err
+    }
+
+    db.update(sessions)
+      .set({ status: "live" })
+      .where(eq(sessions.id, session.id))
+      .run()
+    return { ok: true as const, sessionId: session.id }
+  }),
+
+  end: sessionOwnerProcedure.mutation(({ ctx }) => {
+    // Egress stop + recording-URL polling lands in step 9.
+    db.update(sessions)
+      .set({ status: "ended" })
+      .where(eq(sessions.id, ctx.session.id))
+      .run()
+    return { ok: true as const }
+  }),
+
+  getAccessToken: sessionParticipantProcedure.query(async ({ ctx }) => {
+    const role: "owner" | "presenter" | "student" =
+      ctx.participantRole === "owner"
+        ? "owner"
+        : ctx.participantRole === "presenter"
+        ? "presenter"
+        : "student"
+    const token = await buildAccessToken({
+      userId: ctx.user.id,
+      userName: ctx.user.name,
+      roomName: ctx.session.livekitRoomName,
+      role,
+    })
+    return {
+      token,
+      url: getLivekitUrl(),
+      role,
+      roomName: ctx.session.livekitRoomName,
+    }
+  }),
 })

@@ -12,7 +12,7 @@ import {
 } from "#/components/ui/card"
 import { useTRPC } from "#/lib/trpc"
 
-export const Route = createFileRoute("/_authed/sessions/$sessionId")({
+export const Route = createFileRoute("/_authed/sessions/$sessionId/")({
   component: SessionDetailPage,
 })
 
@@ -79,15 +79,20 @@ function SessionDetailPage() {
         <CardHeader>
           <CardTitle>Live + recording</CardTitle>
           <CardDescription>
-            The live stream wires up in step 8. Recording playback wires up in
-            step 9.
+            {canControl
+              ? "Open the live room to go on camera. Your session status flips to 'live' when you start."
+              : "The live room is where the teacher streams. Join when they're online."}
+            {" "}Recording playback (after the session ends) wires up in step 9.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-2">
-          <Button asChild variant="outline" disabled>
-            <span aria-disabled className="opacity-60">
-              Join live (step 8)
-            </span>
+          <Button asChild>
+            <Link
+              to="/sessions/$sessionId/live"
+              params={{ sessionId: session.id }}
+            >
+              {canControl ? "Open live room" : "Join live"}
+            </Link>
           </Button>
           {session.recordingUrl ? (
             <Button asChild variant="outline">
@@ -105,11 +110,6 @@ function SessionDetailPage() {
                 No recording yet
               </span>
             </Button>
-          )}
-          {canControl && (
-            <div className="w-full text-xs text-muted-foreground">
-              As an owner you'll see start/end/egress controls here in step 8.
-            </div>
           )}
         </CardContent>
       </Card>
