@@ -9,7 +9,11 @@
     "dev": "vite dev --port 3010",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx ./src/server/db/migrate.ts",
+    "db:seed": "tsx ./src/server/db/seed.ts",
+    "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.2.8",
