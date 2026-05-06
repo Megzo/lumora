@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server"
-import { and, asc, eq } from "drizzle-orm"
+import { and, asc, desc, eq, inArray } from "drizzle-orm"
 import { nanoid } from "nanoid"
 import { z } from "zod"
 
@@ -8,11 +8,14 @@ import {
   courseEnrollments,
   courseOwnerships,
   sessionPresenters,
+  sessionRecordings,
   sessions,
   users,
+  type SessionRecording,
 } from "#/server/db/schema"
 import {
   courseOwnerProcedure,
+  sessionLecturerProcedure,
   sessionOwnerProcedure,
   sessionParticipantProcedure,
 } from "../procedures"
@@ -21,9 +24,34 @@ import { getLivekitUrl, getRoomService } from "#/server/livekit/client"
 import {
   isAzureEgressConfigured,
   startRoomRecording,
-  stopRecordingAndWait,
+  stopEgress,
+  waitForEgressResult,
 } from "#/server/livekit/egress"
+import {
+  recordingFilepath,
+  sessionFolderSlug,
+} from "#/server/livekit/recordingNaming"
 import { buildAccessToken } from "#/server/livekit/tokens"
+
+function finaliseEgressInBackground(recordingId: string, egressId: string) {
+  void (async () => {
+    const result = await waitForEgressResult(egressId).catch((err) => {
+      console.error("[egress] poll threw:", err)
+      return { ok: false as const, reason: "failed" as const }
+    })
+    if (result.ok) {
+      db.update(sessionRecordings)
+        .set({ status: "ready", fileUrl: result.url })
+        .where(eq(sessionRecordings.id, recordingId))
+        .run()
+    } else {
+      db.update(sessionRecordings)
+        .set({ status: "failed", errorMessage: result.reason })
+        .where(eq(sessionRecordings.id, recordingId))
+        .run()
+    }
+  })()
+}
 
 const scheduleShape = z.object({
   title: z.string().trim().min(1).max(200),
@@ -240,69 +268,187 @@ export const sessionRouter = createTRPCRouter({
       if (!/already exists/i.test(msg)) throw err
     }
 
-    let egressId: string | null = null
-    if (isAzureEgressConfigured()) {
-      try {
-        egressId = await startRoomRecording(session.livekitRoomName)
-      } catch (err) {
-        // Recording is non-fatal; session still goes live.
-        if (process.env.NODE_ENV !== "production") {
-          console.error("[egress] start failed:", err)
-        }
-      }
-    }
-
     db.update(sessions)
-      .set({
-        status: "live",
-        ...(egressId ? { livekitEgressId: egressId } : {}),
-      })
+      .set({ status: "live" })
       .where(eq(sessions.id, session.id))
       .run()
-    return {
-      ok: true as const,
-      sessionId: session.id,
-      recording: Boolean(egressId),
-    }
+    return { ok: true as const, sessionId: session.id }
   }),
 
-  end: sessionOwnerProcedure.mutation(({ ctx }) => {
+  end: sessionOwnerProcedure.mutation(async ({ ctx }) => {
     const { session } = ctx
+
+    const active = db
+      .select()
+      .from(sessionRecordings)
+      .where(
+        and(
+          eq(sessionRecordings.sessionId, session.id),
+          eq(sessionRecordings.status, "recording"),
+        ),
+      )
+      .all()[0]
+
+    if (active) {
+      await stopEgress(active.livekitEgressId)
+      db.update(sessionRecordings)
+        .set({ status: "processing", endedAt: new Date() })
+        .where(eq(sessionRecordings.id, active.id))
+        .run()
+      finaliseEgressInBackground(active.id, active.livekitEgressId)
+    }
 
     db.update(sessions)
       .set({ status: "ended" })
       .where(eq(sessions.id, session.id))
       .run()
 
-    const egressId = session.livekitEgressId
-    if (egressId) {
-      // Fire-and-forget: poll egress status in the background. Clients
-      // call getRecordingStatus to watch for the URL.
-      void (async () => {
-        const url = await stopRecordingAndWait(egressId).catch(
-          (err) => {
-            console.error("[egress] stop/poll failed:", err)
-            return null
-          },
-        )
-        if (url) {
-          db.update(sessions)
-            .set({ recordingUrl: url })
-            .where(eq(sessions.id, session.id))
-            .run()
-        }
-      })()
-    }
-
     return { ok: true as const }
   }),
 
-  getRecordingStatus: sessionParticipantProcedure.query(({ ctx }) => {
-    return {
-      status: ctx.session.status,
-      recordingUrl: ctx.session.recordingUrl,
-      hasEgress: Boolean(ctx.session.livekitEgressId),
+  startRecording: sessionLecturerProcedure.mutation(async ({ ctx }) => {
+    const { session } = ctx
+    if (session.status !== "live") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Session is not live",
+      })
     }
+    if (!isAzureEgressConfigured()) {
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: "Recording storage is not configured",
+      })
+    }
+
+    const inFlight = db
+      .select({ id: sessionRecordings.id })
+      .from(sessionRecordings)
+      .where(
+        and(
+          eq(sessionRecordings.sessionId, session.id),
+          inArray(sessionRecordings.status, ["recording", "processing"]),
+        ),
+      )
+      .all()[0]
+    if (inFlight) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "A recording is already in progress",
+      })
+    }
+
+    const last = db
+      .select({ idx: sessionRecordings.idx })
+      .from(sessionRecordings)
+      .where(eq(sessionRecordings.sessionId, session.id))
+      .orderBy(desc(sessionRecordings.idx))
+      .limit(1)
+      .all()[0]
+    const idx = (last?.idx ?? 0) + 1
+
+    const slug = sessionFolderSlug(session)
+    const filepath = recordingFilepath(slug, idx)
+
+    let egressId: string
+    try {
+      const started = await startRoomRecording({
+        roomName: session.livekitRoomName,
+        filepath,
+      })
+      egressId = started.egressId
+    } catch (err) {
+      console.error("[egress] start failed:", err)
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message:
+          err instanceof Error
+            ? `Failed to start recording: ${err.message}`
+            : "Failed to start recording",
+      })
+    }
+
+    const recordingId = nanoid()
+    db.insert(sessionRecordings)
+      .values({
+        id: recordingId,
+        sessionId: session.id,
+        livekitEgressId: egressId,
+        idx,
+        status: "recording",
+        filepath,
+      })
+      .run()
+
+    return { recordingId, idx, filepath }
+  }),
+
+  stopRecording: sessionLecturerProcedure
+    .input(z.object({ recordingId: z.string().min(1).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const { session } = ctx
+
+      const target = input.recordingId
+        ? db
+            .select()
+            .from(sessionRecordings)
+            .where(
+              and(
+                eq(sessionRecordings.id, input.recordingId),
+                eq(sessionRecordings.sessionId, session.id),
+              ),
+            )
+            .all()[0]
+        : db
+            .select()
+            .from(sessionRecordings)
+            .where(
+              and(
+                eq(sessionRecordings.sessionId, session.id),
+                eq(sessionRecordings.status, "recording"),
+              ),
+            )
+            .all()[0]
+
+      if (!target) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Recording not found",
+        })
+      }
+      if (target.status !== "recording") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Recording is not active",
+        })
+      }
+
+      await stopEgress(target.livekitEgressId)
+      db.update(sessionRecordings)
+        .set({ status: "processing", endedAt: new Date() })
+        .where(eq(sessionRecordings.id, target.id))
+        .run()
+      finaliseEgressInBackground(target.id, target.livekitEgressId)
+
+      return { ok: true as const, recordingId: target.id }
+    }),
+
+  listRecordings: sessionParticipantProcedure.query(({ ctx }) => {
+    const rows = db
+      .select()
+      .from(sessionRecordings)
+      .where(eq(sessionRecordings.sessionId, ctx.session.id))
+      .orderBy(asc(sessionRecordings.idx))
+      .all()
+
+    if (ctx.participantRole === "student") {
+      return {
+        recordings: rows.map(
+          (r): SessionRecording => ({ ...r, errorMessage: null }),
+        ),
+      }
+    }
+    return { recordings: rows }
   }),
 
   getAccessToken: sessionParticipantProcedure.query(async ({ ctx }) => {

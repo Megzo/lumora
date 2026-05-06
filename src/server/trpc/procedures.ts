@@ -164,3 +164,15 @@ export const sessionParticipantProcedure = protectedProcedure
       },
     })
   })
+
+export const sessionLecturerProcedure = sessionParticipantProcedure.use(
+  async ({ ctx, next }) => {
+    if (ctx.participantRole !== "owner" && ctx.participantRole !== "presenter") {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Only owners and presenters can perform this action",
+      })
+    }
+    return next({ ctx })
+  },
+)

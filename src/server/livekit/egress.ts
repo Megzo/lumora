@@ -15,13 +15,13 @@ export function isAzureEgressConfigured(): boolean {
   )
 }
 
-function buildAzureOutput(roomName: string): EncodedFileOutput {
+function buildAzureOutput(filepath: string): EncodedFileOutput {
   const accountName = process.env.LIVEKIT_EGRESS_AZURE_ACCOUNT_NAME!
   const accountKey = process.env.LIVEKIT_EGRESS_AZURE_ACCOUNT_KEY!
   const containerName = process.env.LIVEKIT_EGRESS_AZURE_CONTAINER_NAME!
   return new EncodedFileOutput({
     fileType: EncodedFileType.MP4,
-    filepath: `lumora/${roomName}-{time}.mp4`,
+    filepath,
     output: {
       case: "azure",
       value: new AzureBlobUpload({
@@ -33,14 +33,28 @@ function buildAzureOutput(roomName: string): EncodedFileOutput {
   })
 }
 
-export async function startRoomRecording(roomName: string): Promise<string> {
+export async function startRoomRecording(args: {
+  roomName: string
+  filepath: string
+}): Promise<{ egressId: string }> {
   const client = getEgressClient()
   const info = await client.startRoomCompositeEgress(
-    roomName,
-    { file: buildAzureOutput(roomName) },
+    args.roomName,
+    { file: buildAzureOutput(args.filepath) },
     { layout: "grid" },
   )
-  return info.egressId
+  return { egressId: info.egressId }
+}
+
+export async function stopEgress(egressId: string): Promise<void> {
+  const client = getEgressClient()
+  try {
+    await client.stopEgress(egressId)
+  } catch (err) {
+    // "already stopped" / unknown id — surface as debug; the caller will still
+    // poll for the final state.
+    console.warn("[egress] stop returned an error (continuing):", err)
+  }
 }
 
 export type EgressPollOptions = {
@@ -48,20 +62,22 @@ export type EgressPollOptions = {
   pollIntervalMs?: number
 }
 
-export async function stopRecordingAndWait(
+export type EgressResult =
+  | { ok: true; url: string }
+  | { ok: false; reason: EgressFailureReason }
+
+export type EgressFailureReason =
+  | "failed"
+  | "aborted"
+  | "limit_reached"
+  | "timeout"
+  | "no_file"
+
+export async function waitForEgressResult(
   egressId: string,
   opts: EgressPollOptions = {},
-): Promise<string | null> {
+): Promise<EgressResult> {
   const client = getEgressClient()
-  try {
-    await client.stopEgress(egressId)
-  } catch (err) {
-    // Already ended or unknown — we'll still try to read state.
-    if (process.env.NODE_ENV !== "production") {
-      console.error("[egress] stop error (continuing to poll):", err)
-    }
-  }
-
   const timeoutMs = opts.timeoutMs ?? 3 * 60 * 1000
   const pollIntervalMs = opts.pollIntervalMs ?? 2000
   const deadline = Date.now() + timeoutMs
@@ -73,22 +89,37 @@ export async function stopRecordingAndWait(
       if (info) {
         if (info.status === EgressStatus.EGRESS_COMPLETE) {
           const file = info.fileResults?.[0]
-          return file?.location ?? null
+          if (file?.location) return { ok: true, url: file.location }
+          console.error("[egress] complete with no file result", { egressId })
+          return { ok: false, reason: "no_file" }
         }
-        if (
-          info.status === EgressStatus.EGRESS_FAILED ||
-          info.status === EgressStatus.EGRESS_ABORTED ||
-          info.status === EgressStatus.EGRESS_LIMIT_REACHED
-        ) {
-          return null
+        if (info.status === EgressStatus.EGRESS_FAILED) {
+          console.error("[egress] failed", {
+            egressId,
+            error: info.error,
+          })
+          return { ok: false, reason: "failed" }
+        }
+        if (info.status === EgressStatus.EGRESS_ABORTED) {
+          console.error("[egress] aborted", {
+            egressId,
+            error: info.error,
+          })
+          return { ok: false, reason: "aborted" }
+        }
+        if (info.status === EgressStatus.EGRESS_LIMIT_REACHED) {
+          console.error("[egress] limit reached", {
+            egressId,
+            error: info.error,
+          })
+          return { ok: false, reason: "limit_reached" }
         }
       }
     } catch (err) {
-      if (process.env.NODE_ENV !== "production") {
-        console.error("[egress] poll error (retrying):", err)
-      }
+      console.warn("[egress] poll error (retrying):", err)
     }
     await new Promise((r) => setTimeout(r, pollIntervalMs))
   }
-  return null
+  console.error("[egress] timed out waiting for completion", { egressId })
+  return { ok: false, reason: "timeout" }
 }
