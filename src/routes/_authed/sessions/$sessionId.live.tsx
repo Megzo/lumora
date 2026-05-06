@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
-import { CircleDotIcon, SquareIcon } from "lucide-react"
+import { CircleDotIcon, RadioIcon, SquareIcon } from "lucide-react"
 
 import { LiveRoom } from "#/components/live/LiveRoom"
 import { Badge } from "#/components/ui/badge"
@@ -28,6 +28,23 @@ function LivePage() {
     retry: false,
   })
 
+  const sessionStatus = sessionQuery.data?.session.status
+  const recordingsQuery = useQuery({
+    ...trpc.session.listRecordings.queryOptions({ sessionId }),
+    refetchInterval: (q) => {
+      const rs = q.state.data?.recordings
+      if (rs?.some((r) => r.status === "recording" || r.status === "processing"))
+        return 3_000
+      return sessionStatus === "live" ? 5_000 : false
+    },
+    refetchIntervalInBackground: false,
+  })
+
+  const invalidateRecordings = () =>
+    qc.invalidateQueries({
+      queryKey: trpc.session.listRecordings.queryKey({ sessionId }),
+    })
+
   const start = useMutation(
     trpc.session.start.mutationOptions({
       onSuccess: async () => {
@@ -44,10 +61,33 @@ function LivePage() {
     trpc.session.end.mutationOptions({
       onSuccess: async () => {
         toast.success("Session ended")
-        await qc.invalidateQueries({
-          queryKey: trpc.session.get.queryKey({ sessionId }),
-        })
+        await Promise.all([
+          qc.invalidateQueries({
+            queryKey: trpc.session.get.queryKey({ sessionId }),
+          }),
+          invalidateRecordings(),
+        ])
         navigate({ to: "/sessions/$sessionId", params: { sessionId } })
+      },
+      onError: (err) => toast.error(err.message),
+    }),
+  )
+
+  const startRecording = useMutation(
+    trpc.session.startRecording.mutationOptions({
+      onSuccess: async (data) => {
+        toast.success(`Recording ${data.idx} started`)
+        await invalidateRecordings()
+      },
+      onError: (err) => toast.error(err.message),
+    }),
+  )
+
+  const stopRecording = useMutation(
+    trpc.session.stopRecording.mutationOptions({
+      onSuccess: async () => {
+        toast.success("Recording stopped — finalising file")
+        await invalidateRecordings()
       },
       onError: (err) => toast.error(err.message),
     }),
@@ -98,6 +138,11 @@ function LivePage() {
   const { session, role: participantRole } = sessionQuery.data
   const { token, url, role } = tokenQuery.data
   const isOwner = participantRole === "owner"
+  const canRecord =
+    participantRole === "owner" || participantRole === "presenter"
+  const activeRecording = recordingsQuery.data?.recordings.find(
+    (r) => r.status === "recording",
+  )
 
   return (
     <div className="-mx-6 -my-8 flex h-[calc(100vh-3.5rem)] flex-col">
@@ -121,6 +166,18 @@ function LivePage() {
         <Badge variant="outline" className="uppercase tracking-wide">
           you: {role}
         </Badge>
+        {activeRecording && (
+          <Badge
+            variant="destructive"
+            className="gap-1.5 uppercase tracking-wide"
+          >
+            <span className="relative inline-flex h-2 w-2">
+              <span className="absolute inset-0 animate-ping rounded-full bg-white/70" />
+              <span className="relative h-2 w-2 rounded-full bg-white" />
+            </span>
+            REC · Recording {activeRecording.idx}
+          </Badge>
+        )}
         {isOwner && session.status !== "live" && (
           <Button
             size="sm"
@@ -129,6 +186,33 @@ function LivePage() {
           >
             <CircleDotIcon aria-hidden />
             {start.isPending ? "Starting…" : "Go live"}
+          </Button>
+        )}
+        {canRecord && session.status === "live" && !activeRecording && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => startRecording.mutate({ sessionId })}
+            disabled={startRecording.isPending}
+          >
+            <RadioIcon aria-hidden />
+            {startRecording.isPending ? "Starting…" : "Start recording"}
+          </Button>
+        )}
+        {canRecord && session.status === "live" && activeRecording && (
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() =>
+              stopRecording.mutate({
+                sessionId,
+                recordingId: activeRecording.id,
+              })
+            }
+            disabled={stopRecording.isPending}
+          >
+            <SquareIcon aria-hidden />
+            {stopRecording.isPending ? "Stopping…" : "Stop recording"}
           </Button>
         )}
         {isOwner && session.status === "live" && (

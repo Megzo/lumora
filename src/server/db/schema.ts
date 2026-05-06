@@ -96,11 +96,9 @@ export const sessions = sqliteTable(
     scheduledStart: timestamp("scheduled_start"),
     scheduledEnd: timestamp("scheduled_end"),
     livekitRoomName: text("livekit_room_name").notNull(),
-    livekitEgressId: text("livekit_egress_id"),
     status: text("status", { enum: ["scheduled", "live", "ended"] })
       .notNull()
       .default("scheduled"),
-    recordingUrl: text("recording_url"),
     createdAt: timestamp("created_at").$defaultFn(() => new Date()),
   },
   (t) => [
@@ -109,6 +107,33 @@ export const sessions = sqliteTable(
       "sessions_scheduled_order",
       sql`${t.scheduledEnd} >= ${t.scheduledStart}`,
     ),
+  ],
+)
+
+export const sessionRecordings = sqliteTable(
+  "session_recordings",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    livekitEgressId: text("livekit_egress_id").notNull(),
+    idx: integer("idx").notNull(),
+    status: text("status", {
+      enum: ["recording", "processing", "ready", "failed"],
+    })
+      .notNull()
+      .default("recording"),
+    filepath: text("filepath").notNull(),
+    fileUrl: text("file_url"),
+    errorMessage: text("error_message"),
+    startedAt: timestamp("started_at").$defaultFn(() => new Date()),
+    endedAt: integer("ended_at", { mode: "timestamp_ms" }),
+    createdAt: timestamp("created_at").$defaultFn(() => new Date()),
+  },
+  (t) => [
+    uniqueIndex("recordings_session_idx_unique").on(t.sessionId, t.idx),
+    uniqueIndex("recordings_egress_unique").on(t.livekitEgressId),
   ],
 )
 
@@ -146,3 +171,7 @@ export type NewSession = typeof sessions.$inferInsert
 export type SessionStatus = Session["status"]
 
 export type SessionPresenter = typeof sessionPresenters.$inferSelect
+
+export type SessionRecording = typeof sessionRecordings.$inferSelect
+export type NewSessionRecording = typeof sessionRecordings.$inferInsert
+export type SessionRecordingStatus = SessionRecording["status"]

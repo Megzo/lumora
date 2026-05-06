@@ -99,7 +99,7 @@ function SessionDetailPage() {
               to="/sessions/$sessionId/recording"
               params={{ sessionId: session.id }}
             >
-              {session.recordingUrl ? "Watch recording" : "Recording status"}
+              Recordings
             </Link>
           </Button>
         </CardContent>
